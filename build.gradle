@@ -1,0 +1,71 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.1.0'
+}
+
+group = 'ru.tsput'
+version = '1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+javafx {
+    version = "21.0.8"
+    modules = [
+            'javafx.controls',
+            'javafx.fxml',
+            'javafx.web'
+    ]
+}
+
+dependencies {
+
+    // UI
+    implementation 'org.openjfx:javafx-controls:21.0.8'
+    implementation 'org.openjfx:javafx-fxml:21.0.8'
+    implementation 'org.openjfx:javafx-web:21.0.8'
+
+    // Тестирование
+    implementation 'com.codeborne:selenide:7.10.0'
+    implementation 'org.seleniumhq.selenium:selenium-java:4.35.0'
+
+    testImplementation platform('org.junit:junit-bom:5.13.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+
+    // Генерация Java-кода
+    implementation 'com.squareup:javapoet:1.13.0'
+
+    // JSON
+    // Source: https://mvnrepository.com/artifact/tools.jackson.core/jackson-databind
+    implementation 'tools.jackson.core:jackson-databind:3.2.1'
+    implementation 'com.fasterxml.jackson.core:jackson-annotations:2.22'
+    implementation 'tools.jackson.core:jackson-core:3.2.1'
+
+    // Логирование
+    implementation 'org.slf4j:slf4j-api:2.0.17'
+    implementation 'ch.qos.logback:logback-classic:1.5.38'
+
+    // Lombok
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+
+    testCompileOnly 'org.projectlombok:lombok:1.18.42'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.42'
+}
+
+application {
+    // Изменишь позже на свой главный класс
+    mainClass = 'ru.tsput.Main'
+}
+
+test {
+    useJUnitPlatform()
+}

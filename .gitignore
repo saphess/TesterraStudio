@@ -1,0 +1,100 @@
+# Gradle cache
+.gradle-cache/
+
+# ===========================
+# IntelliJ IDEA
+# ===========================
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# ===========================
+# Eclipse
+# ===========================
+.classpath
+.project
+.settings/
+
+# ===========================
+# VS Code
+# ===========================
+.vscode/
+
+# ===========================
+# Java
+# ===========================
+*.class
+*.jar
+*.war
+*.ear
+out/
+bin/
+
+# ===========================
+# JavaFX / Native builds
+# ===========================
+*.app
+*.dmg
+*.exe
+*.msi
+
+# ===========================
+# Logs
+# ===========================
+*.log
+logs/
+
+# ===========================
+# OS generated files
+# ===========================
+.DS_Store
+Thumbs.db
+
+# ===========================
+# Temporary files
+# ===========================
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# ===========================
+# Lombok generated files
+# ===========================
+lombok.config
+
+# ===========================
+# Test reports
+# ===========================
+test-results/
+reports/
+allure-results/
+allure-report/
+
+# ===========================
+# Environment / local configs
+# ===========================
+.env
+*.local
+
+# ===========================
+# Project runtime data
+# ===========================
+# Если позже появятся пользовательские проекты/настройки
+data/local/
+workspace/
+
+# ===========================
+# Generated sources
+# ===========================
+generated/
+src/generated/
+
+# ===========================
+# Gradle
+# ===========================
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
