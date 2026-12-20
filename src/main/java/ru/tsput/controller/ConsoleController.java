@@ -3,6 +3,13 @@ package ru.tsput.controller;
 import ru.tsput.service.BrowserService;
 import ru.tsput.service.ElementPickerService;
 
+import ru.tsput.service.PageObjectService;
+import ru.tsput.model.LocatorType;
+import ru.tsput.model.PageObjectModel;
+import ru.tsput.model.TestProjectModel;
+
+import java.util.function.Function;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -14,6 +21,10 @@ public class ConsoleController {
     private final Scanner scanner;
     private final BrowserService browserService;
     private final ElementPickerService elementPickerService;
+
+    private final Function<TestProjectModel, PageObjectService> serviceFactory;
+    private PageObjectService pageObjectService;
+    private PageObjectModel currentPage;
 
     // Путь к существующему тестовому проекту
     private Path projectPath;
@@ -27,6 +38,17 @@ public class ConsoleController {
     }
 
     public ConsoleController(BrowserService browserService, ElementPickerService elementPickerService) {
+        // Пока генератор не подключён, страницы доступны в памяти.
+        this(browserService, elementPickerService, project ->
+                new PageObjectService(project, (testProject, page) -> {
+                    throw new IOException("PageObject generator is not configured.");
+                }));
+    }
+
+    public ConsoleController(BrowserService browserService,
+                             ElementPickerService elementPickerService,
+                             Function<TestProjectModel, PageObjectService> serviceFactory) {
+        this.serviceFactory = serviceFactory;
         this.browserService = browserService;
         this.scanner = new Scanner(System.in);
         this.elementPickerService = elementPickerService;
@@ -90,7 +112,16 @@ public class ConsoleController {
                     return Step.PROJECT;
                 }
 
-                projectPath = path;
+                if (!path.equals(projectPath)) {
+                    if (pageObjectService != null && !pageObjectService.getPages().isEmpty()
+                            && !"yes".equalsIgnoreCase(read(
+                            "Switch project and discard in-memory pages? (yes/no): "))) {
+                        return Step.PROJECT;
+                    }
+                    pageObjectService = serviceFactory.apply(new TestProjectModel(path));
+                    projectPath = path;
+                    currentPage = null;
+                }
                 System.out.println("Project path: " + projectPath);
                 return Step.OPEN_PAGE;
             default:
@@ -127,6 +158,7 @@ public class ConsoleController {
                     return Step.OPEN_PAGE;
                 }
 
+                currentPage = null;
                 browserService.openPage(url);
                 System.out.println("Page opened successfully.");
                 return Step.PAGE_MENU;
@@ -140,14 +172,21 @@ public class ConsoleController {
     private Step pageMenu() {
         System.out.println("\n=== Step 3: Page menu ===");
         System.out.println("1. Page information");
-        System.out.println("2. Save page as PageObject");
+        System.out.println("2. Create or select PageObject");
         System.out.println("3. Select element");
         System.out.println("4. Back");
+        System.out.println("5. List project pages and elements");
+        System.out.println("6. Generate current PageObject");
+        if (currentPage != null) {
+            System.out.println("Selected: " + currentPage.getName());
+        }
 
         switch (read("Select action: ")) {
             case "1" -> showPageInformation();
             case "2" -> enterPageObjectName();
-            case "3" -> selectElement();
+            case "3" -> { if (hasCurrentPage()) selectElement(); }
+            case "5" -> listPages();
+            case "6" -> generateCurrentPage();
             case "4" -> { return Step.OPEN_PAGE; }
             default -> System.out.println("Invalid command.");
         }
@@ -162,7 +201,7 @@ public class ConsoleController {
         read("Press Enter to go back: ");
     }
 
-    // Ввод имени PageObject. Пока ничего не сохраняем.
+    // Повторный ввод имени на том же URL открывает сохранённую модель.
     private void enterPageObjectName() {
         String pageName = readNonEmpty(
                 "Enter PageObject name (back - Back): ");
@@ -171,17 +210,57 @@ public class ConsoleController {
             return;
         }
 
-        System.out.println("PageObject name: " + pageName);
-        System.out.println("PageObject has not been saved yet.");
+        String url = browserService.getCurrentUrl();
+        for (PageObjectModel page : pageObjectService.getPages()) {
+            if (page.getName().equals(pageName) && page.getUrl().equals(url)) {
+                currentPage = page;
+                System.out.println("Selected: " + pageName);
+                return;
+            }
+        }
+        currentPage = pageObjectService.createPage(pageName, url);
+        System.out.println("Created in memory: " + pageName);
     }
 
-    // Выбираем элемент, затем последовательно запрашиваем его ID и имя
+    private boolean hasCurrentPage() {
+        if (currentPage != null && currentPage.getUrl().equals(browserService.getCurrentUrl())) {
+            return true;
+        }
+        currentPage = null;
+        System.out.println("Create or select a PageObject for this URL first (option 2).");
+        return false;
+    }
+
+    private void listPages() {
+        if (pageObjectService.getPages().isEmpty()) {
+            System.out.println("No pages yet.");
+        }
+        for (PageObjectModel page : pageObjectService.getPages()) {
+            System.out.println(page.getName() + " - " + page.getUrl());
+            for (var element : page.getElements()) {
+                var locator = element.getLocator();
+                System.out.println("  " + element.getName() + " - "
+                        + locator.getType() + " = " + locator.getValue());
+            }
+        }
+    }
+
+    private void generateCurrentPage() {
+        if (!hasCurrentPage()) return;
+        try {
+            pageObjectService.generatePage(currentPage);
+            System.out.println("Generated: " + currentPage.getName());
+        } catch (IOException e) {
+            System.out.println("Generation failed: " + e.getMessage());
+        }
+    }
+
     private void selectElement() {
-        while (true) {
+        while (hasCurrentPage()) {
             System.out.println("\nClick an element in the browser.");
             System.out.println("Press Escape in the browser to go back.");
 
-            // BrowserService запускает скрипт и ожидает результат клика.
+            // ElementPickerService запускает скрипт и ожидает результат клика.
             // null означает отмену выбора.
             Map<String, Object> element = elementPickerService.pickElement();
 
@@ -195,38 +274,61 @@ public class ConsoleController {
             System.out.println("HTML id: " + element.get("id"));
             System.out.println("Data test id: " + element.get("testId"));
 
-            // Если пользователь нажмёт Back при вводе ID,
-            // возвращаемся к выбору элемента на странице.
-            if (enterElementDetails()) {
-                return;
+            if (enterElementDetails(element)) return;
+        }
+    }
+
+    // Возврат из меню локаторов повторно запускает выбор в браузере.
+    private boolean enterElementDetails(Map<String, Object> element) {
+        String id = attribute(element, "id");
+        String testId = attribute(element, "testId");
+
+        while (true) {
+            if (!id.isBlank()) System.out.println("1. ID: " + id);
+            if (!testId.isBlank()) System.out.println("2. Test ID: " + testId);
+            System.out.println("3. CSS selector");
+            System.out.println("4. XPath");
+            String choice = read("Select locator (back - Back): ");
+            if (isBack(choice)) return false;
+
+            LocatorType type = switch (choice) {
+                case "1" -> id.isBlank() ? null : LocatorType.ID;
+                case "2" -> testId.isBlank() ? null : LocatorType.TEST_ID;
+                case "3" -> LocatorType.CSS_SELECTOR;
+                case "4" -> LocatorType.XPATH;
+                default -> null;
+            };
+            if (type == null) {
+                System.out.println("Invalid locator choice.");
+                continue;
+            }
+
+            boolean manual = type == LocatorType.CSS_SELECTOR || type == LocatorType.XPATH;
+            while (true) {
+                String value = manual ? readNonEmpty("Enter " + type + " (back - Back): ")
+                        : (type == LocatorType.ID ? id : testId);
+                if (manual && isBack(value)) break;
+
+                while (true) {
+                    String name = readNonEmpty("Enter Java field name (back - Back): ");
+                    if (isBack(name)) break;
+                    if (!hasCurrentPage()) return true;
+                    try {
+                        pageObjectService.addElement(currentPage, name, type, value);
+                        System.out.println("Added " + name + " to " + currentPage.getName());
+                        return true;
+                    } catch (IllegalArgumentException e) {
+                        System.out.println("Error: " + e.getMessage());
+                    }
+                }
+                if (!manual) break;
             }
         }
     }
 
-    // true — данные введены, false — возврат к выбору элемента
-    private boolean enterElementDetails() {
-        while (true) {
-            String elementId = readNonEmpty(
-                    "Enter element ID in the system (back - Back): ");
-
-            if (isBack(elementId)) {
-                return false;
-            }
-
-            String elementName = readNonEmpty(
-                    "Enter element name in the system (back - Back): ");
-
-            // Возврат к предыдущему полю, то есть к вводу ID
-            if (isBack(elementName)) {
-                continue;
-            }
-
-            // Данные пока только выводятся, никуда не передаются
-            System.out.println("Element ID: " + elementId);
-            System.out.println("Element name: " + elementName);
-            System.out.println("Element has not been saved yet.");
-            return true;
-        }
+    private String attribute(Map<String, Object> element, String key) {
+        Object value = element.get(key);
+        return value == null ? "" : value.toString();
     }
 
     // Единый метод чтения данных из консоли
