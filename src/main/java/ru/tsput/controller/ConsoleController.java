@@ -1,5 +1,6 @@
 package ru.tsput.controller;
 
+import ru.tsput.generator.JavaPageObjectGenerator;
 import ru.tsput.service.BrowserService;
 import ru.tsput.service.ElementPickerService;
 
@@ -37,12 +38,18 @@ public class ConsoleController {
         EXIT
     }
 
-    public ConsoleController(BrowserService browserService, ElementPickerService elementPickerService) {
-        // Пока генератор не подключён, страницы доступны в памяти.
-        this(browserService, elementPickerService, project ->
-                new PageObjectService(project, (testProject, page) -> {
-                    throw new IOException("PageObject generator is not configured.");
-                }));
+    public ConsoleController(
+            BrowserService browserService,
+            ElementPickerService elementPickerService
+    ) {
+        this(
+                browserService,
+                elementPickerService,
+                project -> new PageObjectService(
+                        project,
+                        new JavaPageObjectGenerator()
+                )
+        );
     }
 
     public ConsoleController(BrowserService browserService,
